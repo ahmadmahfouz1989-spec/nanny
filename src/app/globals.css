@@ -520,17 +520,26 @@ html[data-chrome="hidden"] .app-chrome-top {
   display: inline-block;
   padding-inline-start: 100%;
   animation: flash-news-scroll linear infinite;
+  /* Its own GPU layer: without it iPhones redraw the text every frame as
+     it moves by fractions of a pixel, and the scroll stutters. */
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transform: translate3d(0, 0, 0);
+}
+.flash-news-track {
+  contain: paint;
 }
 [dir="rtl"] .flash-news-text {
   animation-name: flash-news-scroll-rtl;
 }
 @keyframes flash-news-scroll {
-  from { transform: translateX(0); }
-  to { transform: translateX(-100%); }
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-100%, 0, 0); }
 }
 @keyframes flash-news-scroll-rtl {
-  from { transform: translateX(0); }
-  to { transform: translateX(100%); }
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(100%, 0, 0); }
 }
 @media (prefers-reduced-motion: reduce) {
   .flash-news-text {
