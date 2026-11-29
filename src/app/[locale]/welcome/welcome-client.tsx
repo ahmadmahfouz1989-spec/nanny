@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { LOOK } from "@/components/category-look";
-import { DotsIcon, PersonIcon, ProviderIcon } from "@/components/home-icons";
+import { BriefcaseIcon, DotsIcon, SearchIcon } from "@/components/home-icons";
 import { ui } from "@/lib/ui";
 
 type Service = { slug: string; icon: string; name: string };
@@ -21,20 +21,22 @@ export default function WelcomeClient({ categories, title }: { categories: Servi
         <div className="flex flex-col gap-3">
           <button type="button" onClick={() => setSide("seeker")} className={ui.cardHover + " flex items-center gap-4 p-5 text-start"}>
             <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary">
-              <PersonIcon className="h-6 w-6" />
+              <SearchIcon className="h-6 w-6" />
             </span>
             <span>
               <span className="block font-display text-lg font-semibold">{t("need")}</span>
               <span className="block text-sm text-muted">{t("needBody")}</span>
+              <span className="mt-2 inline-block rounded-full bg-primary-soft text-primary px-2.5 py-0.5 text-xs font-semibold">{t("needRole")}</span>
             </span>
           </button>
           <button type="button" onClick={() => setSide("provider")} className={ui.cardHover + " flex items-center gap-4 p-5 text-start"}>
             <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-secondary-soft text-secondary">
-              <ProviderIcon className="h-6 w-6" />
+              <BriefcaseIcon className="h-6 w-6" />
             </span>
             <span>
               <span className="block font-display text-lg font-semibold">{t("offer")}</span>
               <span className="block text-sm text-muted">{t("offerBody")}</span>
+              <span className="mt-2 inline-block rounded-full bg-secondary-soft text-secondary px-2.5 py-0.5 text-xs font-semibold">{t("offerRole")}</span>
             </span>
           </button>
         </div>

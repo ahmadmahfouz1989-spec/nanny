@@ -1657,17 +1657,19 @@
     "postOffering": "Offering"
   },
   "Welcome": {
-    "title": "What brings you to ouiKnow?",
-    "subtitle": "Pick one to start — you can do both later.",
-    "need": "I need help",
-    "needBody": "A nanny, a nurse, a tutor, a repair, a delivery…",
-    "offer": "I offer help",
-    "offerBody": "Get found by people near you who need what you do.",
+    "title": "How would you like to use ouiKnow?",
+    "subtitle": "Choose one to start. You can do both later.",
+    "need": "Find a Service",
+    "needBody": "I am looking for a qualified professional to provide a service I need.",
+    "offer": "Offer a Service",
+    "offerBody": "I am a professional or service provider looking to showcase my expertise and connect with potential clients.",
     "skip": "Just look around for now",
     "back": "← Back",
     "whichNeed": "What do you need?",
     "whichOffer": "What do you offer?",
-    "whichBody": "Pick a service. You'll be asked only what it needs."
+    "whichBody": "Pick a service. You'll be asked only what it needs.",
+    "needRole": "Role: Service Seeker",
+    "offerRole": "Role: Service Provider"
   },
   "IdDocument": {
     "title": "Photo of your ID or driving licence",
