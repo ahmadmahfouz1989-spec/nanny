@@ -157,7 +157,7 @@ export default function DeliveryHero({ order }: { order: OrderView }) {
           </div>
           {order.matchId && step < 3 && (
             <>
-              <CallButton matchId={order.matchId} name={rider.name} photoUrl={rider.photoUrl} />
+              <CallButton matchId={order.matchId} name={rider.name} photoUrl={rider.photoUrl} variant="button" />
               <Link href={`/messages?match=${order.matchId}`} className={ui.buttonSecondary + " shrink-0"}>
                 {t("message")}
               </Link>

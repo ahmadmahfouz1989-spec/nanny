@@ -357,7 +357,7 @@ function PersonCard({ title, person, matchId, rate = false }: { title: string; p
           <p className="truncate font-semibold text-ink">{person.name}</p>
           <p className="text-xs text-muted">{person.rating.average !== null ? `★ ${person.rating.average} (${person.rating.count})` : t("noRating")}</p>
         </div>
-        {matchId && <CallButton matchId={matchId} name={person.name} photoUrl={person.photoUrl} />}
+        {matchId && <CallButton matchId={matchId} name={person.name} photoUrl={person.photoUrl} variant="button" />}
         {matchId && (
           <Link href={`/messages?match=${matchId}`} className={ui.buttonSecondary + " shrink-0"}>
             {t("message")}
