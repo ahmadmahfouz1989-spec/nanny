@@ -8,7 +8,7 @@ import { ui } from "@/lib/ui";
 import { request } from "@/lib/request";
 import LocationPicker from "@/components/onboarding/location-picker";
 import MapPlacePicker from "@/components/orders/map-place-picker";
-import { emptyMapPlace, mapsEnabled, type MapPlace } from "@/lib/google-maps";
+import { emptyMapPlace, mapsEnabled, placePoint, placeReady, type MapPlace } from "@/lib/google-maps";
 import { straightLineKm } from "@/lib/place-input";
 import { ERRAND_SERVICES, type ErrandService } from "@/lib/validation/errands";
 import { NEEDS_DROPOFF } from "@/lib/validation/errand-order";
@@ -163,9 +163,15 @@ export default function NewOrderForm({ prefill = null, needsName = false, userId
   }, [draftKey, service, description, timing, scheduledAt, budget, fullName, pickup, dropoff, pickupMap, dropoffMap, photos]);
 
   // Riders free to take this service, nearest to the pickup first.
+  // A pickup typed in by hand has no point: its area, like the no-map form.
+  const pickupPoint = placePoint(pickupMap);
+  const dropoffPoint = placePoint(dropoffMap);
+  const byArea = (districtId: string | null | undefined, areaId: string | null | undefined) => districtId && `districtId=${districtId}${areaId ? `&areaId=${areaId}` : ""}`;
   const pickupKey = useMap
-    ? pickupMap.point && `lat=${pickupMap.point.lat}&lng=${pickupMap.point.lng}`
-    : pickup.districtId && `districtId=${pickup.districtId}${pickup.areaId ? `&areaId=${pickup.areaId}` : ""}`;
+    ? pickupMap.manual
+      ? byArea(pickupMap.districtId, pickupMap.areaId)
+      : pickupPoint && `lat=${pickupPoint.lat}&lng=${pickupPoint.lng}`
+    : byArea(pickup.districtId, pickup.areaId);
   useEffect(() => {
     if (!pickRider || !pickupKey) return;
     let gone = false;
@@ -217,15 +223,21 @@ export default function NewOrderForm({ prefill = null, needsName = false, userId
     if (missing !== what) return false;
     if (what === "description") return description.trim().length < 3;
     if (what === "name") return fullName.trim().length < 2;
-    return what === "pickup" ? !pickupMap.point : !dropoffMap.point;
+    return what === "pickup" ? !placeReady(pickupMap) : !placeReady(dropoffMap);
   };
 
+  // A typed-in place: its area and landmark, no point. A map place: its point
+  // (the district is worked out from it).
   const mapFields = (prefix: "pickup" | "dropoff", m: MapPlace) => ({
-    [`${prefix}Point`]: m.point,
+    ...(m.manual
+      ? { [`${prefix}DistrictId`]: m.districtId, [`${prefix}AreaId`]: m.areaId ?? null, [`${prefix}Detail`]: m.landmark?.trim() || undefined }
+      : {}),
+    [`${prefix}Point`]: placePoint(m),
+    [`${prefix}Address`]: (!m.manual && m.address.trim()) || undefined,
     [`${prefix}Address`]: m.address.trim() || undefined,
     [`${prefix}PlaceName`]: m.name.trim() || undefined,
     [`${prefix}Instructions`]: m.instructions.trim() || undefined,
-    [`${prefix}ContactName`]: m.contactName.trim() || undefined,
+    [`${prefix}ContactName`]: (!m.manual && m.contactName.trim()) || undefined,
     [`${prefix}ContactPhone`]: m.contactPhone.trim() || undefined,
   });
 
@@ -238,8 +250,8 @@ export default function NewOrderForm({ prefill = null, needsName = false, userId
       return goTo(2);
     }
     if (useMap) {
-      if (!pickupMap.point) return pointTo("pickup");
-      if (needsDropoff && !dropoffMap.point) return pointTo("dropoff");
+      if (!placeReady(pickupMap)) return pointTo("pickup");
+      if (needsDropoff && !placeReady(dropoffMap)) return pointTo("dropoff");
     } else if (!pickup.districtId || (needsDropoff && !dropoff.districtId)) {
       setError(t("chooseDistrict"));
       return;
@@ -256,8 +268,8 @@ export default function NewOrderForm({ prefill = null, needsName = false, userId
     if (description.trim().length < 3) return pointTo("description");
     if (askName && fullName.trim().length < 2) return pointTo("name");
     if (useMap) {
-      if (!pickupMap.point) return pointTo("pickup");
-      if (needsDropoff && !dropoffMap.point) return pointTo("dropoff");
+      if (!placeReady(pickupMap)) return pointTo("pickup");
+      if (needsDropoff && !placeReady(dropoffMap)) return pointTo("dropoff");
     } else if (!pickup.districtId || (needsDropoff && !dropoff.districtId)) {
       setStep(2);
       setError(t("chooseDistrict"));
@@ -333,7 +345,7 @@ export default function NewOrderForm({ prefill = null, needsName = false, userId
 
   // The summary's "from → to": each map place's name or address (without
   // the map, the areas aren't named here -- the line is left out).
-  const placeLabel = (m: MapPlace) => m.name.trim() || m.address.trim();
+  const placeLabel = (m: MapPlace) => m.name.trim() || (m.manual ? m.landmark?.trim() ?? "" : m.address.trim());
   const placesLine = useMap ? [placeLabel(pickupMap), needsDropoff ? placeLabel(dropoffMap) : ""].filter(Boolean).join(" → ") : "";
 
   // Functional updates: picking an area from the search sets the
@@ -425,10 +437,10 @@ export default function NewOrderForm({ prefill = null, needsName = false, userId
         <>
           <section ref={(el) => { sections.current.pickup = el; }} className={ui.card + " flex flex-col gap-3 p-4" + (stillMissing("pickup") ? " ring-2 ring-danger/50" : "")}>
             <h2 className="font-semibold text-ink">{needsDropoff ? t("mapFrom") : t("mapWhere")}</h2>
-            {stillMissing("pickup") && <p className="text-sm text-danger">{tp(needsDropoff ? "pickupMissing" : "placeMissing")}</p>}
+            {stillMissing("pickup") && <p className="text-sm text-danger">{tp(pickupMap.manual ? "manualMissing" : needsDropoff ? "pickupMissing" : "placeMissing")}</p>}
             <MapPlacePicker kind="pickup" value={pickupMap} onChange={setPickupMap} ride={ride} />
           </section>
-          {needsDropoff && (pickupMap.point || dropoffMap.point) && (
+          {needsDropoff && (placeReady(pickupMap) || placeReady(dropoffMap)) && (
             <button
               type="button"
               onClick={() => {
@@ -446,15 +458,15 @@ export default function NewOrderForm({ prefill = null, needsName = false, userId
           {needsDropoff && (
             <section ref={(el) => { sections.current.dropoff = el; }} className={ui.card + " flex flex-col gap-3 p-4" + (stillMissing("dropoff") ? " ring-2 ring-danger/50" : "")}>
               <h2 className="font-semibold text-ink">{ride ? tp("goingTo") : t("mapTo")}</h2>
-              {stillMissing("dropoff") && <p className="text-sm text-danger">{tp("dropoffMissing")}</p>}
+              {stillMissing("dropoff") && <p className="text-sm text-danger">{tp(dropoffMap.manual ? "manualMissing" : "dropoffMissing")}</p>}
               <MapPlacePicker kind="dropoff" value={dropoffMap} onChange={setDropoffMap} ride={ride} />
             </section>
           )}
-          {needsDropoff && pickupMap.point && dropoffMap.point && (
-            straightLineKm(pickupMap.point, dropoffMap.point) < SAME_SPOT_KM ? (
+          {needsDropoff && pickupPoint && dropoffPoint && (
+            straightLineKm(pickupPoint, dropoffPoint) < SAME_SPOT_KM ? (
               <p className="text-sm font-medium text-warning">{tp("samePlace")}</p>
             ) : (
-              <p className="text-sm font-medium text-ink">{tp("distanceAbout", { km: Math.round(straightLineKm(pickupMap.point, dropoffMap.point) * 10) / 10 })}</p>
+              <p className="text-sm font-medium text-ink">{tp("distanceAbout", { km: Math.round(straightLineKm(pickupPoint, dropoffPoint) * 10) / 10 })}</p>
             )
           )}
           <p className="-mt-2 text-xs text-muted">{ride ? t("mapPrivacyHintRide") : t("mapPrivacyHint")}</p>

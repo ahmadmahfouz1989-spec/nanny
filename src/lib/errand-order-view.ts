@@ -24,6 +24,8 @@ export type OrderPlace = {
   point: { lat: number; lng: number } | null;
   /** Only the area is shown (a rider who hasn't confirmed sees the drop-off this way). */
   approximate: boolean;
+  /** Typed in by hand, with no point on the map: found by its name, area and landmark. */
+  manual: boolean;
   address: string | null;
   /** The shop, business or place's name. */
   name: string | null;
@@ -233,7 +235,7 @@ export async function orderView(db: Admin, order: OrderRow, viewer: Viewer, view
     const lat = side === "pickup" ? order.pickup_lat : order.dropoff_lat;
     const lng = side === "pickup" ? order.pickup_lng : order.dropoff_lng;
     const own = lat !== null && lng !== null ? { lat, lng } : null;
-    const base = { district: nameOnly(district), area: nameOnly(area) };
+    const base = { district: nameOnly(district), area: nameOnly(area), manual: !own };
     if (!exact) {
       // The old landmark field ("area or landmark only") was always shown to riders.
       const detail = side === "pickup" ? order.pickup_detail : order.dropoff_detail;

@@ -75,7 +75,27 @@ describe("parseMapsLink", () => {
     expect(parseMapsLink("https://maps.google.com/?q=Pharmacy+Mazen+Beirut")).toEqual({ kind: "query", text: "Pharmacy Mazen Beirut" });
   });
 
-  it("ignores everything that isn't Google Maps", () => {
+  it("reads locations shared on WhatsApp", () => {
+    const point = { kind: "point", point: { lat: 33.7924, lng: 35.5087 } };
+    // Android and iPhone, as WhatsApp copies a shared location.
+    expect(parseMapsLink("https://maps.google.com/maps?q=33.7924%2C35.5087&z=17&hl=en")).toEqual(point);
+    expect(parseMapsLink("📍 Location: http://maps.google.com/maps?q=loc:33.7924,35.5087")).toEqual(point);
+    expect(parseMapsLink("https://maps.apple.com/?ll=33.7924,35.5087&q=Dropped%20Pin")).toEqual(point);
+    expect(parseMapsLink("https://maps.apple.com/place?coordinate=33.7924,35.5087&name=Home")).toEqual(point);
+    expect(parseMapsLink("geo:33.7924,35.5087?z=17")).toEqual(point);
+  });
+
+  it("reads Waze and OpenStreetMap links", () => {
+    expect(parseMapsLink("https://waze.com/ul?ll=33.7924,35.5087&navigate=yes")).toEqual({ kind: "point", point: { lat: 33.7924, lng: 35.5087 } });
+    expect(parseMapsLink("https://www.waze.com/live-map/directions?to=ll.33.7924%2C35.5087")).toEqual({ kind: "point", point: { lat: 33.7924, lng: 35.5087 } });
+    expect(parseMapsLink("https://www.openstreetmap.org/?mlat=33.7924&mlon=35.5087#map=17/33.7924/35.5087")).toEqual({ kind: "point", point: { lat: 33.7924, lng: 35.5087 } });
+    // A Waze short link's geohash: within a few metres of the spot.
+    const hashed = parseMapsLink("https://waze.com/ul/hsy120p8wux");
+    expect(hashed?.kind).toBe("point");
+    if (hashed?.kind === "point") expect(straightLineKm(hashed.point, { lat: 33.7924, lng: 35.5087 })).toBeLessThan(0.05);
+  });
+
+  it("ignores everything that isn't a map link", () => {
     for (const text of ["Hamra", "https://example.com/maps/@33.7,35.5,15z", "https://google.com.evil.example/maps/@33.7,35.5,15z", "https://www.google.com/search?q=33.7,35.5", "https://goo.gl/other"]) {
       expect(parseMapsLink(text), text).toBeNull();
     }

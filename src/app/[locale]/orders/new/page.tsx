@@ -55,10 +55,14 @@ async function prefillFromOrder(supabase: Awaited<ReturnType<typeof createClient
     .select("id, parent_location_id")
     .in("id", [o.pickup_district_id, o.dropoff_district_id].filter((v): v is string => !!v));
   const parent = (id: string | null) => (id ? (districts ?? []).find((d) => d.id === id)?.parent_location_id ?? null : null);
-  const mapPlace = (lat: number | null, lng: number | null, rest: { address: string | null; name: string | null; instructions: string | null; contactName: string | null; contactPhone: string | null }) =>
-    lat !== null && lng !== null
-      ? { point: { lat, lng }, address: rest.address ?? "", name: rest.name ?? "", instructions: rest.instructions ?? "", contactName: rest.contactName ?? "", contactPhone: rest.contactPhone ?? "" }
-      : null;
+  type Rest = { address: string | null; name: string | null; instructions: string | null; contactName: string | null; contactPhone: string | null; districtId: string | null; areaId: string | null; detail: string | null };
+  // With coordinates: the pin. Without (typed in by hand, or from before the map): its area and landmark.
+  const mapPlace = (lat: number | null, lng: number | null, rest: Rest) => {
+    const common = { address: rest.address ?? "", name: rest.name ?? "", instructions: rest.instructions ?? "", contactName: rest.contactName ?? "", contactPhone: rest.contactPhone ?? "" };
+    if (lat !== null && lng !== null) return { ...common, point: { lat, lng } };
+    if (!rest.districtId) return null;
+    return { ...common, point: null, manual: true, governorateId: parent(rest.districtId), districtId: rest.districtId, areaId: rest.areaId, landmark: rest.detail ?? "" };
+  };
   return {
     service: (ERRAND_SERVICES as readonly string[]).includes(o.service) ? (o.service as ErrandService) : "delivery",
     description: o.description,
@@ -68,9 +72,9 @@ async function prefillFromOrder(supabase: Awaited<ReturnType<typeof createClient
       ? { governorateId: parent(o.dropoff_district_id), districtId: o.dropoff_district_id, areaId: o.dropoff_area_id, detail: o.dropoff_detail ?? "" }
       : undefined,
     pickupMap:
-      mapPlace(o.pickup_lat, o.pickup_lng, { address: o.pickup_address, name: o.pickup_place_name, instructions: o.pickup_instructions, contactName: o.pickup_contact_name, contactPhone: o.pickup_contact_phone }) ?? undefined,
+      mapPlace(o.pickup_lat, o.pickup_lng, { address: o.pickup_address, name: o.pickup_place_name, instructions: o.pickup_instructions, contactName: o.pickup_contact_name, contactPhone: o.pickup_contact_phone, districtId: o.pickup_district_id, areaId: o.pickup_area_id, detail: o.pickup_detail }) ?? undefined,
     dropoffMap:
-      mapPlace(o.dropoff_lat, o.dropoff_lng, { address: o.dropoff_address, name: o.dropoff_place_name, instructions: o.dropoff_instructions, contactName: o.dropoff_contact_name, contactPhone: o.dropoff_contact_phone }) ?? undefined,
+      mapPlace(o.dropoff_lat, o.dropoff_lng, { address: o.dropoff_address, name: o.dropoff_place_name, instructions: o.dropoff_instructions, contactName: o.dropoff_contact_name, contactPhone: o.dropoff_contact_phone, districtId: o.dropoff_district_id, areaId: o.dropoff_area_id, detail: o.dropoff_detail }) ?? undefined,
     timing: "asap",
     scheduledAt: "",
     budget: o.budget_usd !== null ? String(o.budget_usd) : "",

@@ -12,6 +12,7 @@ import { HomeIcon } from "@/components/nav-icons";
 import { LEBANON_CENTRE, loadGoogleMaps, type MapPlace } from "@/lib/google-maps";
 import { cleanAddress, lebanonPoint, parseCoordinates, parseMapsLink, straightLineKm, type LatLng } from "@/lib/place-input";
 import type { SavedPlace } from "@/lib/saved-places";
+import ManualPlaceFields from "@/components/orders/manual-place-fields";
 
 type Suggestion = { id: string; main: string; secondary: string; prediction: google.maps.places.PlacePrediction };
 
@@ -65,6 +66,10 @@ function LocateIcon({ className = "" }: { className?: string }) {
  * clears it until it's confirmed again, so what's sent is what was shown.
  * A confirmed place folds up: the map locks (so a thumb on it scrolls the
  * page instead of moving the spot) until "Change" opens it again.
+ *
+ * Or "Type the address": a place the map doesn't know, written by hand
+ * (ManualPlaceFields). The map stays loaded underneath, hidden, so going
+ * back to it keeps what was there.
  */
 export default function MapPlacePicker({
   kind,
@@ -240,6 +245,12 @@ export default function MapPlacePicker({
           gestureHandling: editingRef.current ? "greedy" : "none",
         });
         map.current = instance;
+        // A tap on the map takes the pin there (then it's fine-tuned and confirmed as usual).
+        instance.addListener("click", (e: google.maps.MapMouseEvent) => {
+          if (!editingRef.current || !e.latLng) return;
+          instance.panTo(e.latLng);
+          if ((instance.getZoom() ?? 0) < CONFIRM_ZOOM) instance.setZoom(CONFIRM_ZOOM + 1);
+        });
         // "idle": the map has stopped, glide included. Reading it when the
         // finger lifts gave a spot the map then slid away from.
         instance.addListener("idle", () => {
@@ -272,9 +283,11 @@ export default function MapPlacePicker({
   }, []);
 
   // The map's height changes as a place folds and opens: keep the spot in the middle.
+  // So does coming back from typing the address (the map was hidden).
   useEffect(() => {
+    if (value.manual) return;
     if (confirmed.current) map.current?.setCenter(confirmed.current);
-  }, [editing]);
+  }, [editing, value.manual]);
 
   // Changed from outside (swapped ends, a restored draft): follow it.
   useEffect(() => {
@@ -572,8 +585,6 @@ export default function MapPlacePicker({
     window.dispatchEvent(new Event(SAVED_CHANGED));
   }
 
-  if (failed) return <p className="text-sm text-danger">{t("mapFailed")}</p>;
-
   const pickup = kind === "pickup";
   const label = (p: SavedPlace) => (p.kind === "home" ? t("home") : p.kind === "work" ? t("work") : p.name || p.address || t("recentPlace"));
   const closeEnough = zoom >= CONFIRM_ZOOM;
@@ -582,8 +593,39 @@ export default function MapPlacePicker({
   const showContact = !(ride && !pickup);
   const notePlaceholder = ride ? (pickup ? t("ridePickupNotePlaceholder") : t("rideDropoffNotePlaceholder")) : pickup ? t("pickupNotePlaceholder") : t("dropoffNotePlaceholder");
   const showList = listOpen && (!!typedPoint || suggestions.length > 0 || noResults);
+  const manual = !!value.manual;
   return (
     <div className="flex flex-col gap-3">
+      <div role="radiogroup" aria-label={pickup ? t("pickupHow") : t("dropoffHow")} className="grid grid-cols-2 gap-1 rounded-xl bg-surface-sunken p-1">
+        {([false, true] as const).map((m) => (
+          <button
+            key={String(m)}
+            type="button"
+            role="radio"
+            aria-checked={manual === m}
+            onClick={() => {
+              setError(null);
+              update({ manual: m });
+            }}
+            className={"min-h-10 rounded-lg px-2 text-sm font-medium transition " + (manual === m ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink")}
+          >
+            {m ? t("modeManual") : t("modeMap")}
+          </button>
+        ))}
+      </div>
+
+      {manual && <ManualPlaceFields kind={kind} value={value} onChange={update} ride={ride} />}
+
+      {!manual && failed && (
+        <p className="text-sm text-danger">
+          {t("mapFailed")}{" "}
+          <button type="button" className={ui.link} onClick={() => update({ manual: true })}>
+            {t("typeInstead")}
+          </button>
+        </p>
+      )}
+
+      <div className={manual || failed ? "hidden" : "flex flex-col gap-3"}>
       {editing && saved.length > 0 && (
         <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
           {saved.map((p) => (
@@ -642,7 +684,11 @@ export default function MapPlacePicker({
               </div>
             )}
           </div>
-          {(resolving || loadingPlace) && <p className="-mt-1 text-xs text-muted">{resolving ? t("readingLink") : t("loadingPlace")}</p>}
+          {resolving || loadingPlace ? (
+            <p className="-mt-1 text-xs text-muted">{resolving ? t("readingLink") : t("loadingPlace")}</p>
+          ) : (
+            <p className="-mt-1 text-xs text-muted">{t("whatsappHint")}</p>
+          )}
 
           <button type="button" onClick={findMyLocation} disabled={locating} className={ui.buttonSecondary + " gap-1.5 self-start px-4! py-2! text-sm"}>
             <LocateIcon className="h-4 w-4" />
@@ -668,7 +714,12 @@ export default function MapPlacePicker({
           <button type="button" disabled={!closeEnough} onClick={() => void confirmPin()} className={ui.buttonPrimary + " w-full bg-secondary! hover:bg-secondary! dark:text-ink"}>
             {t("confirmLocation")}
           </button>
-          <p className="-mt-1 text-xs text-muted">{closeEnough ? t("moveHint") : t("zoomHint")}</p>
+          <p className="-mt-1 text-xs text-muted">
+            {closeEnough ? t("moveHint") : t("zoomHint")}{" "}
+            <button type="button" className={ui.link} onClick={() => update({ manual: true })}>
+              {t("notOnMap")}
+            </button>
+          </p>
         </>
       ) : (
         <>
@@ -736,6 +787,7 @@ export default function MapPlacePicker({
           )}
         </>
       )}
+      </div>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 // What people type or paste into a place search, understood without Google:
-// coordinates in any common form, and Google Maps links. Runs in the browser
+// coordinates in any common form, and map links (Google, Apple, Waze, the ones
+// WhatsApp shares). Runs in the browser
 // and on the server (no imports).
 
 export type LatLng = { lat: number; lng: number };
@@ -109,10 +110,82 @@ function namedPlace(u: URL): string | null {
   return place ? decodeURIComponent(place[1]!).replace(/\+/g, " ").trim() || null : null;
 }
 
-/** A Google Maps link anywhere in the text ("Pharmacy Mazen https://maps.app.goo.gl/x"). Null when there isn't one. */
+/** Waze's short links (waze.com/ul/hsv8...) carry a geohash: the cell's centre. */
+function geohashPoint(hash: string): LatLng | null {
+  const BASE32 = "0123456789bcdefghjkmnpqrstuvwxyz";
+  if (hash.length < 5 || hash.length > 12) return null;
+  const lat = [-90, 90];
+  const lng = [-180, 180];
+  let even = true;
+  for (const ch of hash.toLowerCase()) {
+    const bits = BASE32.indexOf(ch);
+    if (bits < 0) return null;
+    for (let b = 4; b >= 0; b--) {
+      const range = even ? lng : lat;
+      const mid = (range[0]! + range[1]!) / 2;
+      if ((bits >> b) & 1) range[0] = mid;
+      else range[1] = mid;
+      even = !even;
+    }
+  }
+  return valid((lat[0]! + lat[1]!) / 2, (lng[0]! + lng[1]!) / 2);
+}
+
+/** Apple Maps (what an iPhone shares, also through WhatsApp): ll, coordinate, sll or q. */
+function appleLink(u: URL): MapsLink | null {
+  for (const key of ["ll", "coordinate", "sll", "q", "daddr", "center"]) {
+    const value = u.searchParams.get(key);
+    const point = value ? parseCoordinates(value) : null;
+    if (point) return { kind: "point", point };
+  }
+  for (const key of ["q", "name", "address", "daddr"]) {
+    const value = u.searchParams.get(key)?.trim();
+    if (value) return { kind: "query", text: value };
+  }
+  return null;
+}
+
+/** Waze: ?ll=33.79,35.50, ?to=ll.33.79,35.50, or a short /ul/h<geohash>. */
+function wazeLink(u: URL): MapsLink | null {
+  for (const key of ["ll", "to", "latlng"]) {
+    const value = u.searchParams.get(key)?.replace(/^ll\./i, "");
+    const point = value ? parseCoordinates(value) : null;
+    if (point) return { kind: "point", point };
+  }
+  const short = /^\/ul\/h([0-9a-z]{5,12})\/?$/i.exec(u.pathname);
+  const fromHash = short ? geohashPoint(short[1]!) : null;
+  if (fromHash) return { kind: "point", point: fromHash };
+  const q = u.searchParams.get("q")?.trim();
+  return q ? { kind: "query", text: q } : null;
+}
+
+/** OpenStreetMap: ?mlat=..&mlon=.. or #map=zoom/lat/lng. */
+function osmLink(u: URL): MapsLink | null {
+  const mlat = u.searchParams.get("mlat");
+  const mlon = u.searchParams.get("mlon");
+  const marked = mlat && mlon ? valid(Number(mlat), Number(mlon)) : null;
+  if (marked) return { kind: "point", point: marked };
+  const view = /map=\d+\/(-?\d+(?:\.\d+)?)\/(-?\d+(?:\.\d+)?)/.exec(u.hash);
+  const point = view ? valid(Number(view[1]), Number(view[2])) : null;
+  return point ? { kind: "point", point } : null;
+}
+
+const LINK_IN_TEXT = /(?:https?:\/\/)?(?:[a-z0-9-]+\.)*(?:google\.[a-z.]{2,8}|goo\.gl|g\.co|maps\.apple\.com|maps\.apple|waze\.com|openstreetmap\.org|osm\.org)\/[^\s<>"']*/i;
+const GEO_URI = /\bgeo:\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)/i;
+
+/**
+ * A map link anywhere in the text ("Pharmacy Mazen https://maps.app.goo.gl/x",
+ * or a location shared on WhatsApp: "https://maps.google.com/maps?q=33.79%2C35.50&z=17").
+ * Google Maps, Apple Maps, Waze, OpenStreetMap and geo: links. Null when there isn't one.
+ */
 export function parseMapsLink(input: string): MapsLink | null {
   const text = normalize(input);
-  const found = /(?:https?:\/\/)?(?:[a-z0-9-]+\.)*(?:google\.[a-z.]{2,8}|goo\.gl|g\.co)\/[^\s<>"']*/i.exec(text);
+  const geo = GEO_URI.exec(text);
+  if (geo) {
+    const point = valid(Number(geo[1]), Number(geo[2]));
+    if (point) return { kind: "point", point };
+  }
+  const found = LINK_IN_TEXT.exec(text);
   if (!found) return null;
   let url: URL;
   try {
@@ -124,6 +197,9 @@ export function parseMapsLink(input: string): MapsLink | null {
   if (host === "maps.app.goo.gl" || (host === "goo.gl" && url.pathname.startsWith("/maps")) || (host === "g.co" && url.pathname.startsWith("/kgs"))) {
     return { kind: "short", url: url.href };
   }
+  if (host === "maps.apple.com" || host === "maps.apple") return appleLink(url);
+  if (host === "waze.com" || host.endsWith(".waze.com")) return wazeLink(url);
+  if (/(^|\.)(openstreetmap|osm)\.org$/.test(host)) return osmLink(url);
   if (!isGoogleHost(host) || !isMapsUrl(url)) return null;
   const point = pointInUrl(url);
   if (point) return { kind: "point", point };

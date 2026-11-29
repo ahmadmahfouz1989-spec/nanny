@@ -182,6 +182,8 @@ describe("errand orders", () => {
     expect(await placeOfPoint({ lat: 34.2, lng: 34.9 })).toBeNull();
 
     const order = await placeOrder(customer, customerProfile, beirut);
+    // Typed in by hand (an area, no coordinates): marked as such.
+    expect((await orderView(admin, await fresh(order.id), "seeker", customer.id)).pickup.manual).toBe(true);
     await admin
       .from("errand_orders")
       .update({
@@ -203,7 +205,7 @@ describe("errand orders", () => {
 
     // A rider asked to quote: the exact pickup, the drop-off's area only, no phones.
     const asked = await orderView(admin, await fresh(order.id), "provider", near.user.id);
-    expect(asked.pickup).toMatchObject({ approximate: false, name: "Pharmacy Mazen", address: "Hamra Street, Beirut", contactPhone: null });
+    expect(asked.pickup).toMatchObject({ approximate: false, manual: false, name: "Pharmacy Mazen", address: "Hamra Street, Beirut", contactPhone: null });
     expect(asked.dropoff).toMatchObject({ approximate: true, address: null, instructions: null, contactName: null, contactPhone: null });
     expect(asked.route.km).toBeGreaterThan(0);
     expect(asked.route.mapsUrl).toContain("google.com/maps/dir/");

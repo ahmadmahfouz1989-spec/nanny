@@ -55,7 +55,7 @@ export default function OrderPlaces({
           <p className="text-sm text-muted">{route.km !== null && route.km >= 0.1 && dropoff ? t("distanceAbout", { km: route.km }) : ""}</p>
           <div className="flex flex-wrap gap-2">
             {/* For the rider, directions from where they are now. An area isn't a destination. */}
-            {rider && dropoff && pickup.point && (
+            {rider && dropoff && pickup.point && !pickup.approximate && (
               <a href={directionsTo(pickup.point)} target="_blank" rel="noreferrer" className={ui.buttonSecondary + " px-4! py-2! text-sm"}>
                 {t("navigateToPickup")}
               </a>
@@ -102,7 +102,11 @@ function PlaceBlock({ place, label, colour, rider }: { place: OrderPlace; label:
     <div className="flex gap-3">
       <span aria-hidden className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: colour }} />
       <div className="min-w-0 flex-1">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</p>
+        <p className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted">
+          {label}
+          {/* Typed in by hand: there's no pin, so nobody should trust the map for it. */}
+          {place.manual && <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[11px] font-medium normal-case tracking-normal text-ink">{t("manualBadge")}</span>}
+        </p>
         {place.name && (
           <p dir="auto" className="font-medium text-ink">
             {place.name}
@@ -134,7 +138,11 @@ function PlaceBlock({ place, label, colour, rider }: { place: OrderPlace; label:
           </p>
         )}
         {/* Only the rider waits for the exact place; the customer typed it. */}
-        {place.approximate && rider && <p className="mt-1 text-xs text-muted">{t("approximateHint")}</p>}
+        {place.manual && rider ? (
+          <p className="mt-1 text-xs text-muted">{t("manualRiderHint")}</p>
+        ) : (
+          place.approximate && rider && <p className="mt-1 text-xs text-muted">{t("approximateHint")}</p>
+        )}
       </div>
     </div>
   );
@@ -149,7 +157,7 @@ function RouteMap({ pickup, dropoff, live }: { pickup: OrderPlace; dropoff: Orde
   const riderLine = useRef<google.maps.Polyline | null>(null);
   // The leg the map was last fitted to: it refits once when the rider picks up.
   const fittedLeg = useRef<string | null>(null);
-  const key = `${pickup.point?.lat},${pickup.point?.lng},${dropoff?.point?.lat},${dropoff?.point?.lng},${dropoff?.approximate}`;
+  const key = `${pickup.point?.lat},${pickup.point?.lng},${pickup.approximate},${dropoff?.point?.lat},${dropoff?.point?.lng},${dropoff?.approximate}`;
 
   useEffect(() => {
     let active = true;
@@ -164,7 +172,9 @@ function RouteMap({ pickup, dropoff, live }: { pickup: OrderPlace; dropoff: Orde
         riderLine.current = null;
         fittedLeg.current = null;
         const dot = (colour: string) => ({ path: gm.SymbolPath.CIRCLE, scale: 8, fillColor: colour, fillOpacity: 1, strokeColor: "#fff", strokeWeight: 2 });
-        new Marker({ map, position: pickup.point, icon: dot(PICKUP_COLOUR) });
+        // A pickup typed in by hand is only its area: shaded, not a pin.
+        if (pickup.approximate) new Circle({ map, center: pickup.point, radius: 1200, fillColor: PICKUP_COLOUR, fillOpacity: 0.15, strokeColor: PICKUP_COLOUR, strokeOpacity: 0.5, strokeWeight: 1 });
+        else new Marker({ map, position: pickup.point, icon: dot(PICKUP_COLOUR) });
         const bounds = new gm.LatLngBounds(pickup.point);
         if (dropoff?.point) {
           if (dropoff.approximate) {

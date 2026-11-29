@@ -52,6 +52,23 @@ export type MapPlace = {
   instructions: string;
   contactName: string;
   contactPhone: string;
+  /**
+   * Typed in instead of picked on the map: a shop Google doesn't know, a
+   * home. Then the area (district, optional area) and a landmark say where,
+   * and `point` is ignored -- no coordinates are sent.
+   */
+  manual?: boolean;
+  governorateId?: string | null;
+  districtId?: string | null;
+  areaId?: string | null;
+  landmark?: string;
 };
 
 export const emptyMapPlace: MapPlace = { point: null, address: "", name: "", instructions: "", contactName: "", contactPhone: "" };
+
+/** The spot to send: none for a place typed in by hand. */
+export const placePoint = (m: MapPlace) => (m.manual ? null : m.point);
+
+/** Enough to send: a confirmed pin, or a typed-in place with its area and a name or landmark. */
+export const placeReady = (m: MapPlace) =>
+  m.manual ? !!m.districtId && !!(m.name.trim() || m.landmark?.trim()) : !!m.point;
